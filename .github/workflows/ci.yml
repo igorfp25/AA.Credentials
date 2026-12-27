@@ -16,9 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions: 
       contents: read
-      checks: write
-      actions: read
-      
+
     steps:
       # 3. Checkout Code: Pull your repository source code into the runner
       - name: Checkout Repository
@@ -33,7 +31,9 @@ jobs:
 
       # 5. Setup Gradle: Caches dependencies to speed up future pipeline runs
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-provider: basic
 
       # 6. Grant Permissions: Ensure the Gradle wrapper script is executable on Linux
       - name: Grant execute permission for Gradle wrapper
@@ -45,14 +45,18 @@ jobs:
 
       # 8. Publish visual test results
       - name: Publish Test Results
-        uses: dorny/test-reporter@v3
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: always() # Ensures this runs even if some tests fail, so you can see the errors
+        continue-on-error: true # A problem with the report must not block a release
         with:
           name: JUnit Test Results
           path: 'build/test-results/test/*.xml'
           reporter: java-junit
 
-      
+      # Without the SDK runtime classes, the command fails as soon as a bot runs it
+      - name: Check that the jar is complete
+        run: jar tf build/libs/*.jar | grep -q 'commandsdk/i18n/MessagesFactory.class'
+
       # 9. Save Artifacts: Store the generated JAR file so you can download and test it
       - name: Upload Package Artifact
         uses: actions/upload-artifact@v4
@@ -63,7 +67,7 @@ jobs:
   # 10. Automatically create a GitHub Release when a tag is pushed
   release:
     needs: build-and-test
-    if: startsWith(github.ref, 'refs/tags/v') # Only runs when you push a version tag
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') # Only runs when you push a version tag
     runs-on: ubuntu-latest
     permissions:
       contents: write # Required permission for GitHub Actions to create a release
@@ -74,7 +78,12 @@ jobs:
           name: AA.Credentials-package-jar
           path: build/libs/
 
+      # Fails if the tag and the version in build.gradle are different
+      - name: Check that the jar matches the tag
+        run: ls build/libs/*-"${GITHUB_REF_NAME#v}".jar
+
       - name: Create Release and Upload Jar
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: build/libs/*.jar
+          prerelease: ${{ contains(github.ref_name, '-') }} # For example v1.2.0-rc1
