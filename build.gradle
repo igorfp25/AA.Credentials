@@ -27,7 +27,7 @@ configure(allprojects){
 		testNgVersion = '6.14.3'
 		loggerVersion = '2.20.0'
 		jnaVersion = '5.3.1'
-		version '1.0.0'
+		version '1.1.0'
 	}
 	group "$groupName"
 
@@ -47,10 +47,15 @@ configure(allprojects){
 		artifactName = project.name
 		group = "$groupName"
 		author = "IgorFP"
-		generatePackageWithDateTime = true
+		// Development builds get a timestamp in the version. A release tag builds exactly the version above.
+		generatePackageWithDateTime = System.getenv('GITHUB_REF_TYPE') != 'tag'
 	}
 
 	classes.dependsOn commandCodeGen
+
+	// commandCodeGen changes the output of processResources without telling Gradle.
+	// Without this, a build without 'clean' can package an outdated command form.
+	processResources.outputs.upToDateWhen { false }
 
 	shadowJar {
 		archiveBaseName = project.name
@@ -63,6 +68,12 @@ configure(allprojects){
 		exclude 'META-INF/*.DSA'
 		exclude 'META-INF/*.RSA'
 	}
+
+	// The plain jar has the same file name but lacks the SDK runtime classes, so it must not replace the shadow jar.
+	jar {
+		enabled = false
+	}
+	assemble.dependsOn shadowJar
 
 	test {
 		useTestNG() // Ensures Gradle uses TestNG for your tests
@@ -83,11 +94,6 @@ configure(allprojects){
 		implementation name: 'package-runtime-sdk', version: '1.0.0'
 
 		testImplementation name: 'package-compileonly-sdk', version: '1.7.0'
-
-		//Remove these dependencies if not needed
-		implementation group: 'org.apache.activemq', name: 'activemq-all', version: '5.18.1'
-		implementation group: 'org.apache.commons', name: 'commons-dbcp2', version: '2.9.0'
-		implementation group: 'com.h2database', name: 'h2', version: '2.1.214'
 
 		testImplementation name: 'package-compileonly-sdk', version: '1.7.0'
 		testImplementation group: "org.testng", name:"testng", version: "$testNgVersion"
